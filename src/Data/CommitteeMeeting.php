@@ -54,6 +54,13 @@ final class CommitteeMeeting extends Data
     #[Computed]
     public array $bills;
 
+    #[Computed]
+    public ?string $committeeId;
+
+    /** @var list<array{state: string, session_id: int|string, number: string}> */
+    #[Computed]
+    public array $billReferences;
+
     public function __construct(public array $meta)
     {
         $this->committee = self::parseString($this->meta['committee'] ?? '');
@@ -73,6 +80,8 @@ final class CommitteeMeeting extends Data
 
         $this->identifier = self::parseString($this->meta['identifier'] ?? '');
         $this->url = self::parseString($this->meta['url'] ?? '');
+        $this->committeeId = isset($meta['committee_id']) ? (string) $meta['committee_id'] : null;
+        $this->billReferences = $meta['bill_references'] ?? [];
         $this->bills = array_values(array_filter(
             array_map(
                 fn ($bill): string => trim((string) $bill),

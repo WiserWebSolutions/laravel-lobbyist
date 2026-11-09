@@ -5,12 +5,20 @@ namespace WiserWebSolutions\Lobbyist\Testing;
 use PHPUnit\Framework\Assert;
 use WiserWebSolutions\Lobbyist\Contracts\Capability;
 use WiserWebSolutions\Lobbyist\Contracts\LobbyistDriver;
+use WiserWebSolutions\Lobbyist\Contracts\Providers\BillDocumentProvider;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\BillLookup;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\BillProvider;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\BillTextHistoryLookup;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\BillTextLookup;
+use WiserWebSolutions\Lobbyist\Contracts\Providers\BillUpdateProvider;
+use WiserWebSolutions\Lobbyist\Contracts\Providers\CommitteeAssignmentLookup;
+use WiserWebSolutions\Lobbyist\Contracts\Providers\CommitteeMeetingStreamProvider;
+use WiserWebSolutions\Lobbyist\Contracts\Providers\CommitteeProvider;
+use WiserWebSolutions\Lobbyist\Contracts\Providers\ContextualVoteLookup;
+use WiserWebSolutions\Lobbyist\Contracts\Providers\DocumentContentLookup;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\LegislatorProvider;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\RepresentativeLookup;
+use WiserWebSolutions\Lobbyist\Contracts\Providers\SessionLegislatorProvider;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\SessionProvider;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\VoteLookup;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\VoteProvider;
@@ -27,6 +35,14 @@ trait AssertsDriverContract
 {
     /** @var array<string, class-string> */
     private array $capabilityInterfaces = [
+        Capability::GetContextualVote->value => ContextualVoteLookup::class,
+        Capability::ListSessionLegislators->value => SessionLegislatorProvider::class,
+        Capability::StreamCommitteeMeetings->value => CommitteeMeetingStreamProvider::class,
+        Capability::GetCommitteeAssignments->value => CommitteeAssignmentLookup::class,
+        Capability::GetDocumentContent->value => DocumentContentLookup::class,
+        Capability::GetBillDocuments->value => BillDocumentProvider::class,
+        Capability::ListBillUpdates->value => BillUpdateProvider::class,
+        Capability::ListCommittees->value => CommitteeProvider::class,
         Capability::ListSessions->value => SessionProvider::class,
         Capability::ListBills->value => BillProvider::class,
         Capability::GetBill->value => BillLookup::class,

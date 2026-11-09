@@ -11,6 +11,9 @@ normalized data objects, but no data source of its own. You install one or more
 | --- | --- |
 | [`wiserwebsolutions/laravel-lobbyist-legiscan`](https://github.com/wiserwebsolutions/laravel-lobbyist-legiscan) | Default nationwide driver (LegiScan API) |
 | [`wiserwebsolutions/laravel-lobbyist-palegis`](https://github.com/wiserwebsolutions/laravel-lobbyist-palegis) | Pennsylvania driver (palegis.us RSS feeds) |
+| `wiserwebsolutions/laravel-lobbyist-congress` | Official Congress.gov API provider (`congress.gov`) |
+
+Independent federal providers also include `laravel-lobbyist-govinfo` (`govinfo.gov`) for bulk bill status, text, and Congressional Record votes; `laravel-lobbyist-house` (`clerk.house.gov`) for House feeds; and `laravel-lobbyist-senate` (`senate.gov`) for Senate feeds. Each requires only core, and each can be installed and selected separately.
 
 There's also an optional add-on, layered on top of whichever drivers you install
 rather than replacing them:
@@ -35,9 +38,24 @@ php artisan vendor:publish --tag=lobbyist-config
 
 ## Usage
 
-`Lobbyist::state($abbr)` resolves the driver registered for that state, falling
-back to the default driver (`legiscan`) when no state-specific driver is
-installed. The returned object is scoped to that state.
+Set explicit jurisdiction preferences in `config/lobbyist.php`. Provider names
+identify sources, and each driver declares `jurisdictions()` and `capabilities()`.
+Several providers can support the same jurisdiction:
+
+```php
+'jurisdictions' => ['PA' => 'palegis.us', 'US' => 'congress.gov'],
+```
+
+`Lobbyist::jurisdiction('US')` uses that preference.
+`Lobbyist::provider('govinfo.gov', 'US')` selects another provider for this call.
+`state()` remains an alias for `jurisdiction()`. Each resolution returns an
+independent context, including named `driver()` calls. A provider's context for
+one jurisdiction cannot overwrite another context.
+
+Existing `pa`, `legiscan`, `congress`, and `us` names remain compatible aliases.
+Without an explicit preference, the manager retains the legacy lowercased
+jurisdiction alias, then the global default. Invalid explicit preferences and
+provider construction errors are never silently replaced by another provider.
 
 ```php
 use WiserWebSolutions\Lobbyist\Facades\Lobbyist;
@@ -298,6 +316,59 @@ consuming it. The trade-off is freshness: archives are rebuilt on the source's
 own schedule, so pair this with `billChanges()` for timely change detection
 between imports.
 
+## Supporting documents and memos
+
+Every supplied driver implements `BillDocumentProvider::billDocuments(Bill|int|string $bill)` and advertises `Capability::GetBillDocuments`. The result is a shared `BillDocuments` DTO, containing a `BillDocumentCollection` plus explicit coverage. Passing an existing bill avoids a second bill lookup; a PA memo detail may still require a request.
+
+```php
+use WiserWebSolutions\Lobbyist\Enums\BillDocumentType;
+use WiserWebSolutions\Lobbyist\Enums\DocumentAvailability;
+
+$driver = Lobbyist::state('PA'); // also works with driver('legiscan') or state('US')
+$result = $driver->billDocuments($driver->bill($identifier));
+
+foreach ($result->memos() as $memo) {
+    // Stable source-qualified ID, type, title, plain-text body (nullable), URL,
+    // MIME type, publication date, authors, attachments, and source provenance.
+    echo $memo->title;
+}
+
+$coverage = $result->availability(BillDocumentType::CosponsorshipMemo);
+```
+
+`Available` means a matching document is present. `NonePublished` means the queried source covers that document type and returned none for this bill. `NotProvided` means that source does not supply that type; it makes no claim about whether the legislature publishes it elsewhere. `NotLoaded` identifies a shallow payload. Request and parsing failures throw exceptions rather than masquerading as empty results. Bodies can be null for linked documents without extracted text.
+
+Types distinguish cosponsorship memos, sponsor memos, Dear Colleague letters, official summaries, fiscal notes, analyses, veto messages, and other documents. `memos()` includes only the first three. Congress.gov CRS summaries are not labeled as memos. LegiScan descriptions are not converted into memos.
+
+`$bill->documents()` and `$bill->memos()` read embedded metadata without making requests. The existing `$bill->memo` and `$bill->memoUrl` fields remain compatible. `snapshot()` / `Bill::fromSnapshot()` preserve normalized documents and typed child records using scalar storage, independent of the original driver.
+
+For a new state driver, implement the optional `BillDocumentProvider`, map records to `BillDocument`, and use `BillDocuments::forBill($bill, $coveredTypes)` to declare its coverage. Keep source-specific fetching and parsing in the driver. The core holds the shared contracts, types, and DTOs.
+
+The federal providers use official government sources only. Congress.gov supplies
+its native API records; GovInfo supplies its own BILLSTATUS archives, bill text,
+and Senate positions from Congressional Record metadata. House Clerk and Senate
+feeds have their own providers. Applications explicitly compose those providers
+for their workflows; drivers never call or reference another driver.
+
+The GovInfo config resolves `GOVINFO_API_KEY`, then `CONGRESS_API_KEY`, then
+`DATA_GOV_API_KEY`. Publication can lag the original roll call. GovInfo requires
+matching Congress/session/roll identifiers and member positions that reconcile
+to published totals. Incomplete or conflicting records raise `SourceUnavailable`;
+API-wide rate limits raise `SourceRateLimited`. No third-party fallback occurs.
+
+Federal identities retain the `congress:*` namespace across providers; this is
+the legislative identity, while `source` and `data_source` record provenance.
+`FederalIdentity` in core owns shared bill and Bioguide identities. Changing
+providers must not rename existing bills, members, votes, or text versions.
+
+Use shared interfaces in application code: `DatasetProvider`/`DatasetLookup`,
+`BillUpdateProvider`/`BillLookup`, `SessionLegislatorProvider`,
+`ContextualVoteLookup` or `VoteLookup`, `CommitteeProvider`,
+`CommitteeAssignmentLookup`, `CommitteeMeetingStreamProvider`, and
+`DocumentContentLookup`. Unsupported operations raise the standard
+`UnsupportedOperationException`.
+
+
 ## AI layer
 
 [`wiserwebsolutions/laravel-lobbyist-ai`](https://github.com/wiserwebsolutions/laravel-lobbyist-ai)
@@ -341,7 +412,7 @@ keys) and is unaware of any specific data source. It is a driver's job to map it
 raw payload into that shape — so adding a new provider never requires touching
 core. Drivers typically keep the raw payload under `meta['raw']` so nothing is lost.
 
-## Writing a state driver
+## Writing a provider driver
 
 1. Create a package that requires `wiserwebsolutions/laravel-lobbyist`.
 2. Write a driver extending `WiserWebSolutions\Lobbyist\Support\AbstractDriver`
@@ -352,6 +423,8 @@ core. Drivers typically keep the raw payload under `meta['raw']` so nothing is l
    the protected `$chambers` property if your state has a unicameral legislature. `session()`
    and each chamber's `lean()` are also free, built on top of `sessions()`/`legislators()`
    — implement `SessionProvider`/`LegislatorProvider` and both work automatically.
+   Set the protected `$provider` name and override `jurisdictions()` to declare
+   the jurisdictions this provider serves. A single-jurisdiction provider is valid.
 3. Map your source's raw payloads into the core DTOs' normalized `meta` shape —
    keep this in a mapper class in *your* package (see `LegiscanMapper` /
    `PalegisMapper` for reference). Core never learns about your source.
@@ -359,7 +432,9 @@ core. Drivers typically keep the raw payload under `meta['raw']` so nothing is l
 
    ```php
    $this->app->resolving('lobbyist', function ($manager) {
-       $manager->extend('pa', fn () => new PaDriver(/* ... */));
+       $manager->extend('example.gov', fn () => new ExampleDriver(/* ... */));
+       // Optional compatibility alias; jurisdiction preferences belong to the app.
+       $manager->alias('pa', 'example.gov');
    });
    ```
 

@@ -57,6 +57,9 @@ final class Vote extends Data
     public ?int $absent;
 
     #[Computed]
+    public ?int $present;
+
+    #[Computed]
     public ?bool $passed;
 
     #[Computed]
@@ -78,6 +81,7 @@ final class Vote extends Data
         $this->nay = self::parseIntOrNull($this->meta['nay'] ?? null);
         $this->notVoting = self::parseIntOrNull($this->meta['nv'] ?? null);
         $this->absent = self::parseIntOrNull($this->meta['absent'] ?? null);
+        $this->present = self::parseIntOrNull($this->meta['present'] ?? null);
         $this->passed = isset($this->meta['passed']) ? (bool) $this->meta['passed'] : null;
         $this->url = self::parseString($this->meta['url'] ?? '');
         $committee = $this->meta['committee'] ?? null;

@@ -2,22 +2,32 @@
 
 namespace WiserWebSolutions\Lobbyist\Tests\Fakes;
 
+use Carbon\CarbonInterface;
+use Illuminate\Support\LazyCollection;
 use WiserWebSolutions\Lobbyist\Contracts\DatasetArchive;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\BillChangeProvider;
+use WiserWebSolutions\Lobbyist\Contracts\Providers\BillDocumentProvider;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\BillLookup;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\BillProvider;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\BillTextHistoryLookup;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\BillTextLookup;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\BillTextVersionLookup;
+use WiserWebSolutions\Lobbyist\Contracts\Providers\BillUpdateProvider;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\BillVoteProvider;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\ChamberSessionScheduleProvider;
+use WiserWebSolutions\Lobbyist\Contracts\Providers\CommitteeAssignmentLookup;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\CommitteeAssignmentProvider;
+use WiserWebSolutions\Lobbyist\Contracts\Providers\CommitteeMeetingStreamProvider;
+use WiserWebSolutions\Lobbyist\Contracts\Providers\CommitteeProvider;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\CommitteeScheduleProvider;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\CommitteeVoteProvider;
+use WiserWebSolutions\Lobbyist\Contracts\Providers\ContextualVoteLookup;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\DatasetLookup;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\DatasetProvider;
+use WiserWebSolutions\Lobbyist\Contracts\Providers\DocumentContentLookup;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\LegislatorProvider;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\RepresentativeLookup;
+use WiserWebSolutions\Lobbyist\Contracts\Providers\SessionLegislatorProvider;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\SessionProvider;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\SponsoredBillProvider;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\VoteLookup;
@@ -30,6 +40,7 @@ use WiserWebSolutions\Lobbyist\Data\ChamberSessionDay;
 use WiserWebSolutions\Lobbyist\Data\ChamberSessionDayCollection;
 use WiserWebSolutions\Lobbyist\Data\CommitteeAssignment;
 use WiserWebSolutions\Lobbyist\Data\CommitteeAssignmentCollection;
+use WiserWebSolutions\Lobbyist\Data\CommitteeCollection;
 use WiserWebSolutions\Lobbyist\Data\CommitteeMeeting;
 use WiserWebSolutions\Lobbyist\Data\CommitteeMeetingCollection;
 use WiserWebSolutions\Lobbyist\Data\Dataset;
@@ -49,8 +60,28 @@ use WiserWebSolutions\Lobbyist\Support\ZipDatasetArchive;
  * A driver that supports every capability — stands in for a rich API driver
  * like LegiScan in core tests.
  */
-class FakeFullDriver extends AbstractDriver implements BillChangeProvider, BillLookup, BillProvider, BillTextHistoryLookup, BillTextLookup, BillTextVersionLookup, BillVoteProvider, ChamberSessionScheduleProvider, CommitteeAssignmentProvider, CommitteeScheduleProvider, CommitteeVoteProvider, DatasetLookup, DatasetProvider, LegislatorProvider, RepresentativeLookup, SessionProvider, SponsoredBillProvider, VoteLookup, VoteProvider
+class FakeFullDriver extends AbstractDriver implements BillChangeProvider, BillDocumentProvider, BillLookup, BillProvider, BillTextHistoryLookup, BillTextLookup, BillTextVersionLookup, BillUpdateProvider, BillVoteProvider, ChamberSessionScheduleProvider, CommitteeAssignmentLookup, CommitteeAssignmentProvider, CommitteeMeetingStreamProvider, CommitteeProvider, CommitteeScheduleProvider, CommitteeVoteProvider, ContextualVoteLookup, DatasetLookup, DatasetProvider, DocumentContentLookup, LegislatorProvider, RepresentativeLookup, SessionLegislatorProvider, SessionProvider, SponsoredBillProvider, VoteLookup, VoteProvider
 {
+    public function legislatorsForSession(int|string $sessionId): LegislatorCollection
+    {
+        return $this->legislators();
+    }
+
+    public function voteForBill(string $identifier, ?string $billId = null, ?CarbonInterface $votedOn = null): Vote
+    {
+        return $this->vote($identifier);
+    }
+
+    public function documentContent(string $url): string
+    {
+        return 'Example document';
+    }
+
+    public function committeeAssignmentsFor(CommitteeCollection $committees): CommitteeAssignmentCollection
+    {
+        return $this->committeeAssignments();
+    }
+
     public function datasets(): DatasetCollection
     {
         return new DatasetCollection([
@@ -63,6 +94,16 @@ class FakeFullDriver extends AbstractDriver implements BillChangeProvider, BillL
                 'access_key' => 'fake-access-key',
             ]),
         ]);
+    }
+
+    public function committees(): CommitteeCollection
+    {
+        return new CommitteeCollection;
+    }
+
+    public function updatedBills(int|string $sessionId, CarbonInterface $from, CarbonInterface $to): LazyCollection
+    {
+        return $this->bills()->lazy();
     }
 
     public function dataset(Dataset|int|string $session): DatasetArchive

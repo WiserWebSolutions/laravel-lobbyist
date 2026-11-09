@@ -2,7 +2,10 @@
 
 namespace WiserWebSolutions\Lobbyist\Tests;
 
+use Carbon\CarbonImmutable;
 use WiserWebSolutions\Lobbyist\Contracts\Capability;
+use WiserWebSolutions\Lobbyist\Exceptions\UnsupportedOperationException;
+use WiserWebSolutions\Lobbyist\Support\AbstractDriver;
 use WiserWebSolutions\Lobbyist\Testing\AssertsDriverContract;
 use WiserWebSolutions\Lobbyist\Tests\Fakes\FakeFullDriver;
 use WiserWebSolutions\Lobbyist\Tests\Fakes\FakeListOnlyDriver;
@@ -60,5 +63,22 @@ class DriverContractTest extends TestCase
         $this->assertUnsupportedLookupThrows($driver, 'representative');
         $this->assertUnsupportedLookupThrows($driver, 'billText');
         $this->assertUnsupportedLookupThrows($driver, 'billTextHistory');
+    }
+
+    public function test_unimplemented_shared_operations_throw_the_standard_exception(): void
+    {
+        $driver = new class extends AbstractDriver {};
+        foreach (['sessions', 'bills', 'votes', 'legislators', 'senators', 'representatives',
+            'committees', 'committeeAssignments', 'committeeMeetings', 'committeeVotes', 'chamberSessionDays'] as $method) {
+            try {
+                $driver->{$method}();
+                $this->fail('Expected unsupported operation: '.$method);
+            } catch (UnsupportedOperationException) {
+                $this->assertTrue(true);
+            }
+        }
+        $this->assertUnsupportedLookupThrows($driver, 'billTextVersion');
+        $this->expectException(UnsupportedOperationException::class);
+        $driver->updatedBills(119, CarbonImmutable::parse('2026-11-01'), CarbonImmutable::parse('2026-11-06'));
     }
 }

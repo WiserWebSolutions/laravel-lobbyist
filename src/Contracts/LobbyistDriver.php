@@ -4,6 +4,8 @@ namespace WiserWebSolutions\Lobbyist\Contracts;
 
 use WiserWebSolutions\Lobbyist\Data\ChamberCollection;
 use WiserWebSolutions\Lobbyist\Data\Session;
+use WiserWebSolutions\Lobbyist\Exceptions\LobbyistException;
+use WiserWebSolutions\Lobbyist\Exceptions\UnsupportedOperationException;
 
 /**
  * The base contract every legislative data driver must satisfy.
@@ -15,6 +17,14 @@ use WiserWebSolutions\Lobbyist\Data\Session;
  */
 interface LobbyistDriver
 {
+    /** The canonical provider name, independent of the active jurisdiction. */
+    public function providerName(): string;
+
+    /** @return list<string> Supported jurisdiction abbreviations. */
+    public function jurisdictions(): array;
+
+    public function supportsJurisdiction(string $jurisdiction): bool;
+
     /**
      * Set the state context (two-letter abbreviation, e.g. "PA") the driver
      * should scope subsequent queries to.
@@ -35,9 +45,9 @@ interface LobbyistDriver
     /**
      * The most recent legislative session for the active state context.
      *
-     * Throws {@see \WiserWebSolutions\Lobbyist\Exceptions\UnsupportedOperationException}
+     * Throws {@see UnsupportedOperationException}
      * if the driver doesn't implement {@see Providers\SessionProvider}, or
-     * {@see \WiserWebSolutions\Lobbyist\Exceptions\LobbyistException} if it does
+     * {@see LobbyistException} if it does
      * but reports no sessions at all.
      */
     public function session(): Session;

@@ -110,6 +110,20 @@ final class Legislator extends Data
     #[Computed]
     public ?LegislatorAddress $districtAddress;
 
+    #[Computed]
+    public ?string $representedState;
+
+    #[Computed]
+    public ?string $websiteUrl;
+
+    /** @var array<string, string> */
+    #[Computed]
+    public array $identifiers;
+
+    /** @var list<LegislatorTerm> */
+    #[Computed]
+    public array $terms;
+
     public function __construct(public array $meta)
     {
         $this->id = $this->meta['id'] ?? 0;
@@ -135,6 +149,10 @@ final class Legislator extends Data
         $this->districtPhone = self::optionalString($this->meta['district_phone'] ?? null);
         $this->capitolAddress = self::addressFrom($this->meta['capitol_address'] ?? null);
         $this->districtAddress = self::addressFrom($this->meta['district_address'] ?? null);
+        $this->representedState = self::optionalString($this->meta['represented_state'] ?? null);
+        $this->websiteUrl = self::optionalString($this->meta['website_url'] ?? null);
+        $this->identifiers = $this->meta['identifiers'] ?? [];
+        $this->terms = array_map(fn (LegislatorTerm|array $term): LegislatorTerm => $term instanceof LegislatorTerm ? $term : LegislatorTerm::from($term), $this->meta['terms'] ?? []);
     }
 
     private static function addressFrom(mixed $value): ?LegislatorAddress
@@ -188,7 +206,9 @@ final class Legislator extends Data
         $directory = trim((string) Config::get('lobbyist.images.path', 'lobbyist/legislators'), '/');
         $extension = pathinfo(parse_url($this->imageUrl ?? '', PHP_URL_PATH) ?: '', PATHINFO_EXTENSION) ?: 'jpg';
 
-        return "{$directory}/{$this->id}.{$extension}";
+        $identifier = preg_match('/^[A-Za-z0-9._-]+$/', (string) $this->id) ? (string) $this->id : hash('sha256', (string) $this->id);
+
+        return "{$directory}/{$identifier}.{$extension}";
     }
 
     /**

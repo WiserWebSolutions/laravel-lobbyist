@@ -13,14 +13,17 @@
 */
 
 return [
+    // Explicit preferences take precedence over legacy jurisdiction aliases.
+    'jurisdictions' => [],
+
     'drivers' => [
         /*
         |----------------------------------------------------------------------
         | Default Driver
         |----------------------------------------------------------------------
         |
-        | The driver used by Lobbyist::state() when no driver is registered for
-        | the requested state abbreviation. This should match the name a driver
+        | The provider used when neither an explicit jurisdiction preference nor
+        | a legacy jurisdiction alias is configured. This should match the name a driver
         | package registers itself under (defaults to "legiscan").
         |
         */

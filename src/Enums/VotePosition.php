@@ -11,6 +11,7 @@ enum VotePosition: string
     case Nay = 'nay';
     case NotVoting = 'not_voting';
     case Absent = 'absent';
+    case Present = 'present';
 
     public function label(): string
     {
@@ -19,6 +20,7 @@ enum VotePosition: string
             self::Nay => 'Nay',
             self::NotVoting => 'Not Voting',
             self::Absent => 'Absent',
+            self::Present => 'Present',
         };
     }
 
@@ -37,6 +39,7 @@ enum VotePosition: string
             '2', 'nay', 'no' => self::Nay,
             '3', 'not_voting', 'nv', 'not voting', 'no vote' => self::NotVoting,
             '4', 'absent', 'leave' => self::Absent,
+            'present' => self::Present,
             default => null,
         };
     }

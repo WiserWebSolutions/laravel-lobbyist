@@ -2,60 +2,111 @@
 
 namespace WiserWebSolutions\Lobbyist;
 
+use Closure;
 use Illuminate\Support\Manager;
+use InvalidArgumentException;
 use WiserWebSolutions\Lobbyist\Contracts\LobbyistDriver;
 use WiserWebSolutions\Lobbyist\Exceptions\LobbyistException;
 
-/**
- * Resolves legislative data drivers.
- *
- * Driver packages register themselves against this manager (keyed by state
- * abbreviation, e.g. "pa", or by the default driver name "legiscan") via
- * {@see extend()} — typically from their service provider's boot hook. Core
- * ships no drivers itself.
- */
+/** Resolves named providers and explicitly configured jurisdiction preferences. */
 class LobbyistManager extends Manager
 {
+    /** @var array<string, string> */
+    protected array $aliases = [];
+
     public function getDefaultDriver(): string
     {
         return $this->config->get('lobbyist.drivers.default') ?? 'legiscan';
     }
 
     /**
-     * Route to a state-specific driver if one is installed, otherwise fall
-     * back to the default driver, then scope it to the requested state.
+     * Return an independent context; the manager only caches unscoped prototypes.
+     *
+     * @param  string|null  $driver
      */
-    public function state(string $state): LobbyistDriver
+    public function driver($driver = null): LobbyistDriver
     {
-        $driverName = strtolower($state);
-
-        try {
-            // Prefer a driver registered under the state abbreviation (e.g. 'pa').
-            $driver = $this->driver($driverName);
-        } catch (\InvalidArgumentException) {
-            // No state-specific driver installed — fall back to the default.
-            $driver = $this->resolveDefaultDriver();
+        $name = $driver ?? $this->getDefaultDriver();
+        $seen = [];
+        while (! isset($this->customCreators[$name]) && isset($this->aliases[$name])) {
+            if (isset($seen[$name])) {
+                throw new InvalidArgumentException('Circular Lobbyist provider alias.');
+            }
+            $seen[$name] = true;
+            $name = $this->aliases[$name];
+        }
+        $instance = parent::driver($name);
+        if (! $instance instanceof LobbyistDriver) {
+            throw new LobbyistException("Lobbyist provider [{$name}] must implement the shared driver contract.");
         }
 
-        return $driver->setStateContext($state);
+        return clone $instance;
     }
 
-    /**
-     * Resolve the configured default driver with a helpful error if the
-     * backing driver package is not installed.
-     */
-    protected function resolveDefaultDriver(): LobbyistDriver
+    public function provider(string $provider, ?string $jurisdiction = null): LobbyistDriver
     {
-        $default = $this->getDefaultDriver();
+        $driver = $this->driver($provider);
 
-        try {
-            return $this->driver($default);
-        } catch (\InvalidArgumentException $e) {
+        return $jurisdiction === null ? $driver : $this->scope($driver, $jurisdiction);
+    }
+
+    public function jurisdiction(string $jurisdiction, ?string $provider = null): LobbyistDriver
+    {
+        $name = $provider ?? $this->providerFor($jurisdiction);
+        if (! $this->registered($name)) {
             throw new LobbyistException(
-                "No Lobbyist driver [{$default}] is registered. Install a driver package "
-                ."(e.g. wiserwebsolutions/laravel-lobbyist-legiscan) or register one via Lobbyist::extend().",
-                previous: $e
+                "No Lobbyist driver [{$name}] is registered. Install its provider package or register one via Lobbyist::extend()."
             );
         }
+
+        return $this->provider($name, $jurisdiction);
+    }
+
+    /** Backwards-compatible name for jurisdiction(). */
+    public function state(string $state, ?string $provider = null): LobbyistDriver
+    {
+        return $this->jurisdiction($state, $provider);
+    }
+
+    public function providerFor(string $jurisdiction): string
+    {
+        $jurisdiction = strtoupper(trim($jurisdiction));
+        $preferences = $this->config->get('lobbyist.jurisdictions', []);
+        if (isset($preferences[$jurisdiction])) {
+            return $preferences[$jurisdiction];
+        }
+        $legacy = strtolower($jurisdiction);
+
+        return $this->registered($legacy) ? $legacy : $this->getDefaultDriver();
+    }
+
+    public function alias(string $alias, string $provider): static
+    {
+        $this->aliases[$alias] = $provider;
+
+        return $this;
+    }
+
+    public function registered(string $provider): bool
+    {
+        return isset($this->customCreators[$provider]) || isset($this->aliases[$provider]);
+    }
+
+    public function extend($driver, Closure $callback): static
+    {
+        unset($this->drivers[$driver]);
+        parent::extend($driver, $callback);
+
+        return $this;
+    }
+
+    private function scope(LobbyistDriver $driver, string $jurisdiction): LobbyistDriver
+    {
+        $jurisdiction = strtoupper(trim($jurisdiction));
+        if (! $driver->supportsJurisdiction($jurisdiction)) {
+            throw new LobbyistException("Provider [{$driver->providerName()}] does not support jurisdiction [{$jurisdiction}].");
+        }
+
+        return $driver->setStateContext($jurisdiction);
     }
 }

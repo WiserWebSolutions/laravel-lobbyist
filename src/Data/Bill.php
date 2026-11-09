@@ -3,10 +3,13 @@
 namespace WiserWebSolutions\Lobbyist\Data;
 
 use Carbon\CarbonInterface;
+use Illuminate\Support\Collection;
 use Spatie\LaravelData\Attributes\Computed;
 use Spatie\LaravelData\Data;
 use WiserWebSolutions\Lobbyist\Data\Concerns\ParsesValues;
+use WiserWebSolutions\Lobbyist\Enums\BillDocumentType;
 use WiserWebSolutions\Lobbyist\Enums\Chamber;
+use WiserWebSolutions\Lobbyist\Enums\MeasureType;
 use WiserWebSolutions\Lobbyist\Enums\StateEnum;
 
 /**
@@ -104,6 +107,9 @@ final class Bill extends Data
     #[Computed]
     public ?string $changeHash;
 
+    #[Computed]
+    public ?MeasureType $measureType;
+
     public function __construct(public array $meta)
     {
         $this->id = $this->meta['id'] ?? 0;
@@ -125,6 +131,9 @@ final class Bill extends Data
         $this->memo = self::nonEmptyStringOrNull($this->meta['memo'] ?? null);
         $this->memoUrl = self::nonEmptyStringOrNull($this->meta['memo_url'] ?? null);
         $this->changeHash = $this->meta['change_hash'] ?? null;
+        $this->measureType = ($this->meta['measure_type'] ?? null) instanceof MeasureType
+            ? $this->meta['measure_type']
+            : MeasureType::tryFrom((string) ($this->meta['measure_type'] ?? ''));
     }
 
     /**
@@ -137,6 +146,106 @@ final class Bill extends Data
         $texts = $this->meta['texts'] ?? [];
 
         return $texts instanceof BillTextCollection ? $texts : new BillTextCollection($texts);
+    }
+
+    /** Supporting documents embedded in this payload; this never makes a request. */
+    public function documents(): BillDocumentCollection
+    {
+        $documents = $this->meta['documents'] ?? [];
+        if ($documents === [] && ($this->memo !== null || $this->memoUrl !== null)) {
+            $documents = [['id' => 'bill-document:'.hash('sha256', $this->memoUrl ?? (string) $this->id),
+                'bill_id' => $this->id, 'source' => $this->meta['source'] ?? '',
+                'type' => BillDocumentType::CosponsorshipMemo,
+                'title' => $this->memo ?? 'Co-sponsorship memorandum', 'url' => $this->memoUrl]];
+        }
+        if ($documents instanceof BillDocumentCollection) {
+            return $documents;
+        }
+
+        return new BillDocumentCollection(array_map(fn (BillDocument|array $document): BillDocument => $document instanceof BillDocument ? $document : new BillDocument($document['meta'] ?? $document), $documents));
+    }
+
+    /** Only sponsor memos, cosponsorship memos, and Dear Colleague letters. */
+    public function memos(): BillDocumentCollection
+    {
+        return $this->documents()->memos();
+    }
+
+    /** Store a source-independent snapshot containing scalar values only. */
+    public function snapshot(): array
+    {
+        $meta = $this->meta;
+        unset($meta['raw']);
+        $meta['state'] = $this->state->abbr();
+        $meta['measure_type'] = $this->measureType?->value;
+        $meta['documents'] = $this->documents()->map(fn (BillDocument $document): array => $document->meta)->all();
+        foreach (['texts', 'votes', 'sponsors', 'history', 'referrals'] as $relationship) {
+            $meta[$relationship] = $this->{$relationship}()->map(function ($item): array {
+                $attributes = $item->meta;
+                unset($attributes['raw']);
+
+                return ['meta' => $attributes];
+            })->all();
+        }
+
+        return ['version' => 1, 'meta' => self::snapshotValue($meta)];
+    }
+
+    private static function snapshotValue(mixed $value): mixed
+    {
+        if ($value instanceof \BackedEnum) {
+            return $value->value;
+        }
+        if ($value instanceof \DateTimeInterface) {
+            return $value->format(DATE_ATOM);
+        }
+        if ($value instanceof Data) {
+            return property_exists($value, 'meta') ? ['meta' => self::snapshotValue($value->meta)]
+                : self::snapshotValue(get_object_vars($value));
+        }
+        if ($value instanceof Collection) {
+            return self::snapshotValue($value->all());
+        }
+        if (is_array($value)) {
+            return array_map(self::snapshotValue(...), $value);
+        }
+        if (is_object($value) || is_resource($value)) {
+            throw new \InvalidArgumentException('Normalized bill snapshots accept only scalar values, enums, dates, collections, and data objects.');
+        }
+
+        return $value;
+    }
+
+    /** Restore a normalized snapshot without knowing which provider originally supplied it. */
+    public static function fromSnapshot(array $snapshot): self
+    {
+        $meta = $snapshot['meta'] ?? $snapshot;
+        $state = $meta['state'] ?? null;
+        $meta['state'] = $state instanceof StateEnum ? $state
+            : (is_numeric($state) ? StateEnum::tryFrom((int) $state) : StateEnum::fromAbbr((string) $state));
+        foreach (['texts' => BillText::class, 'votes' => Vote::class, 'sponsors' => Legislator::class,
+            'history' => BillHistoryEntry::class, 'referrals' => CommitteeReferral::class] as $key => $class) {
+            $meta[$key] = array_map(function (mixed $item) use ($class, $meta): mixed {
+                if ($item instanceof $class) {
+                    return $item;
+                }
+                $attributes = $item['meta'] ?? $item;
+                if ($class === Legislator::class && ! isset($attributes['state'])) {
+                    $attributes['state'] = $meta['state'];
+                }
+                if (isset($attributes['state']) && ! $attributes['state'] instanceof StateEnum) {
+                    $attributes['state'] = is_numeric($attributes['state']) ? StateEnum::tryFrom((int) $attributes['state'])
+                        : StateEnum::fromAbbr($attributes['state']);
+                }
+                if ($class === Vote::class) {
+                    $attributes['positions'] = array_map(fn (array $cast): VoteCast => new VoteCast($cast['meta'] ?? $cast), $attributes['positions'] ?? []);
+                }
+
+                return new $class($attributes);
+            }, $meta[$key] ?? []);
+        }
+
+        return new self($meta);
     }
 
     /**

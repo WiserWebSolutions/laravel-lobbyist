@@ -2,41 +2,60 @@
 
 namespace WiserWebSolutions\Lobbyist\Support;
 
+use Carbon\CarbonInterface;
+use Illuminate\Support\LazyCollection;
 use Illuminate\Support\Str;
 use WiserWebSolutions\Lobbyist\Contracts\Capability;
 use WiserWebSolutions\Lobbyist\Contracts\DatasetArchive;
 use WiserWebSolutions\Lobbyist\Contracts\LobbyistDriver;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\BillChangeProvider;
+use WiserWebSolutions\Lobbyist\Contracts\Providers\BillDocumentProvider;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\BillLookup;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\BillProvider;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\BillTextHistoryLookup;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\BillTextLookup;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\BillTextVersionLookup;
+use WiserWebSolutions\Lobbyist\Contracts\Providers\BillUpdateProvider;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\BillVoteProvider;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\ChamberSessionScheduleProvider;
+use WiserWebSolutions\Lobbyist\Contracts\Providers\CommitteeAssignmentLookup;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\CommitteeAssignmentProvider;
+use WiserWebSolutions\Lobbyist\Contracts\Providers\CommitteeMeetingStreamProvider;
+use WiserWebSolutions\Lobbyist\Contracts\Providers\CommitteeProvider;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\CommitteeScheduleProvider;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\CommitteeVoteProvider;
+use WiserWebSolutions\Lobbyist\Contracts\Providers\ContextualVoteLookup;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\DatasetLookup;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\DatasetProvider;
+use WiserWebSolutions\Lobbyist\Contracts\Providers\DocumentContentLookup;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\LegislatorProvider;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\RepresentativeLookup;
+use WiserWebSolutions\Lobbyist\Contracts\Providers\SessionLegislatorProvider;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\SessionProvider;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\SponsoredBillProvider;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\VoteLookup;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\VoteProvider;
 use WiserWebSolutions\Lobbyist\Data\Bill;
 use WiserWebSolutions\Lobbyist\Data\BillCollection;
+use WiserWebSolutions\Lobbyist\Data\BillDocuments;
 use WiserWebSolutions\Lobbyist\Data\BillText;
 use WiserWebSolutions\Lobbyist\Data\BillTextCollection;
 use WiserWebSolutions\Lobbyist\Data\ChamberCollection;
+use WiserWebSolutions\Lobbyist\Data\ChamberSessionDayCollection;
+use WiserWebSolutions\Lobbyist\Data\CommitteeAssignmentCollection;
+use WiserWebSolutions\Lobbyist\Data\CommitteeCollection;
+use WiserWebSolutions\Lobbyist\Data\CommitteeMeeting;
+use WiserWebSolutions\Lobbyist\Data\CommitteeMeetingCollection;
 use WiserWebSolutions\Lobbyist\Data\Dataset;
 use WiserWebSolutions\Lobbyist\Data\DatasetCollection;
 use WiserWebSolutions\Lobbyist\Data\Legislator;
+use WiserWebSolutions\Lobbyist\Data\LegislatorCollection;
 use WiserWebSolutions\Lobbyist\Data\Session;
+use WiserWebSolutions\Lobbyist\Data\SessionCollection;
 use WiserWebSolutions\Lobbyist\Data\Vote;
 use WiserWebSolutions\Lobbyist\Data\VoteCollection;
 use WiserWebSolutions\Lobbyist\Enums\Chamber;
+use WiserWebSolutions\Lobbyist\Enums\StateEnum;
 use WiserWebSolutions\Lobbyist\Exceptions\LobbyistException;
 use WiserWebSolutions\Lobbyist\Exceptions\UnsupportedOperationException;
 
@@ -53,6 +72,28 @@ abstract class AbstractDriver implements LobbyistDriver
 {
     protected ?string $stateContext = null;
 
+    protected string $provider = 'custom';
+
+    public function providerName(): string
+    {
+        return $this->provider;
+    }
+
+    /**
+     * Legacy drivers retain nationwide context support until they narrow it.
+     *
+     * @return list<string>
+     */
+    public function jurisdictions(): array
+    {
+        return array_map(fn (StateEnum $state): string => $state->abbr(), StateEnum::cases());
+    }
+
+    public function supportsJurisdiction(string $jurisdiction): bool
+    {
+        return in_array(strtoupper(trim($jurisdiction)), $this->jurisdictions(), true);
+    }
+
     /**
      * The chambers this driver's state legislature has. Bicameral (House +
      * Senate) by default; override for a unicameral legislature.
@@ -67,6 +108,14 @@ abstract class AbstractDriver implements LobbyistDriver
      * @var array<string, class-string>
      */
     private const CAPABILITY_INTERFACES = [
+        Capability::GetDocumentContent->value => DocumentContentLookup::class,
+        Capability::GetCommitteeAssignments->value => CommitteeAssignmentLookup::class,
+        Capability::GetContextualVote->value => ContextualVoteLookup::class,
+        Capability::ListSessionLegislators->value => SessionLegislatorProvider::class,
+        Capability::StreamCommitteeMeetings->value => CommitteeMeetingStreamProvider::class,
+        Capability::GetBillDocuments->value => BillDocumentProvider::class,
+        Capability::ListCommittees->value => CommitteeProvider::class,
+        Capability::ListBillUpdates->value => BillUpdateProvider::class,
         Capability::ListSessions->value => SessionProvider::class,
         Capability::ListBills->value => BillProvider::class,
         Capability::GetBill->value => BillLookup::class,
@@ -90,6 +139,9 @@ abstract class AbstractDriver implements LobbyistDriver
 
     public function setStateContext(string $state): static
     {
+        if (! $this->supportsJurisdiction($state)) {
+            throw new LobbyistException("Provider [{$this->providerName()}] does not support jurisdiction [{$state}].");
+        }
         $this->stateContext = (string) Str::of($state)->upper()->trim();
 
         return $this;
@@ -143,9 +195,95 @@ abstract class AbstractDriver implements LobbyistDriver
 
     public function supports(Capability $capability): bool
     {
-        $interface = self::CAPABILITY_INTERFACES[$capability->value] ?? null;
+        $interface = self::CAPABILITY_INTERFACES[$capability->value];
 
-        return $interface !== null && $this instanceof $interface;
+        return $this instanceof $interface;
+    }
+
+    /** @return LazyCollection<int, CommitteeMeeting> */
+    public function eachCommitteeMeeting(): LazyCollection
+    {
+        if (! $this instanceof CommitteeScheduleProvider) {
+            throw UnsupportedOperationException::for($this, 'eachCommitteeMeeting');
+        }
+
+        return $this->committeeMeetings()->lazy();
+    }
+
+    public function sessions(): SessionCollection
+    {
+        throw UnsupportedOperationException::for($this, 'sessions');
+    }
+
+    public function bills(): BillCollection
+    {
+        throw UnsupportedOperationException::for($this, 'bills');
+    }
+
+    public function votes(): VoteCollection
+    {
+        throw UnsupportedOperationException::for($this, 'votes');
+    }
+
+    public function legislators(): LegislatorCollection
+    {
+        throw UnsupportedOperationException::for($this, 'legislators');
+    }
+
+    public function senators(): LegislatorCollection
+    {
+        throw UnsupportedOperationException::for($this, 'senators');
+    }
+
+    public function representatives(): LegislatorCollection
+    {
+        throw UnsupportedOperationException::for($this, 'representatives');
+    }
+
+    public function committees(): CommitteeCollection
+    {
+        throw UnsupportedOperationException::for($this, 'committees');
+    }
+
+    public function committeeAssignments(): CommitteeAssignmentCollection
+    {
+        throw UnsupportedOperationException::for($this, 'committeeAssignments');
+    }
+
+    public function committeeMeetings(): CommitteeMeetingCollection
+    {
+        throw UnsupportedOperationException::for($this, 'committeeMeetings');
+    }
+
+    public function committeeVotes(): VoteCollection
+    {
+        throw UnsupportedOperationException::for($this, 'committeeVotes');
+    }
+
+    public function chamberSessionDays(): ChamberSessionDayCollection
+    {
+        throw UnsupportedOperationException::for($this, 'chamberSessionDays');
+    }
+
+    /** @return LazyCollection<int, Bill> */
+    public function updatedBills(int|string $sessionId, CarbonInterface $from, CarbonInterface $to): LazyCollection
+    {
+        throw UnsupportedOperationException::for($this, 'updatedBills');
+    }
+
+    public function billTextVersion(string|int $textIdentifier): BillText
+    {
+        throw UnsupportedOperationException::for($this, 'billTextVersion');
+    }
+
+    public function documentContent(string $url): string
+    {
+        throw UnsupportedOperationException::for($this, 'documentContent');
+    }
+
+    public function committeeAssignmentsFor(CommitteeCollection $committees): CommitteeAssignmentCollection
+    {
+        throw UnsupportedOperationException::for($this, 'committeeAssignmentsFor');
     }
 
     public function bill(string|int $identifier): Bill
@@ -153,9 +291,28 @@ abstract class AbstractDriver implements LobbyistDriver
         throw UnsupportedOperationException::for($this, 'bill');
     }
 
+    public function legislatorsForSession(int|string $sessionId): LegislatorCollection
+    {
+        throw UnsupportedOperationException::for($this, 'legislatorsForSession');
+    }
+
+    public function voteForBill(string $identifier, ?string $billId = null, ?CarbonInterface $votedOn = null): Vote
+    {
+        throw UnsupportedOperationException::for($this, 'voteForBill');
+    }
+
     public function vote(string|int $identifier): Vote
     {
         throw UnsupportedOperationException::for($this, 'vote');
+    }
+
+    public function billDocuments(Bill|int|string $bill): BillDocuments
+    {
+        if (! $bill instanceof Bill) {
+            $bill = $this->bill($bill);
+        }
+
+        return BillDocuments::forBill($bill);
     }
 
     public function representative(string|int $identifier): Legislator

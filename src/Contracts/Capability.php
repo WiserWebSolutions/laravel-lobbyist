@@ -11,6 +11,12 @@ namespace WiserWebSolutions\Lobbyist\Contracts;
  */
 enum Capability: string
 {
+    case GetDocumentContent = 'get_document_content';
+    case GetCommitteeAssignments = 'get_committee_assignments';
+    case GetContextualVote = 'get_contextual_vote';
+    case ListSessionLegislators = 'list_session_legislators';
+    case StreamCommitteeMeetings = 'stream_committee_meetings';
+    case GetBillDocuments = 'get_bill_documents';
     case ListSessions = 'list_sessions';
     case ListBills = 'list_bills';
     case GetBill = 'get_bill';
@@ -30,4 +36,6 @@ enum Capability: string
     case ListDatasets = 'list_datasets';
     case GetDataset = 'get_dataset';
     case ListCommitteeVotes = 'list_committee_votes';
+    case ListCommittees = 'list_committees';
+    case ListBillUpdates = 'list_bill_updates';
 }

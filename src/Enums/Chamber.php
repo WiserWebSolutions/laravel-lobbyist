@@ -32,7 +32,7 @@ enum Chamber: string
         }
 
         return match (strtolower(trim($value))) {
-            'h', 'house', 'lower', 'rep', 'representative', 'assembly' => self::House,
+            'h', 'house', 'house of representatives', 'lower', 'rep', 'representative', 'assembly' => self::House,
             's', 'senate', 'upper', 'sen', 'senator' => self::Senate,
             'j', 'joint' => self::Joint,
             default => null,

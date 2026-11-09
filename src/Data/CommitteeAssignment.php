@@ -54,6 +54,12 @@ final class CommitteeAssignment extends Data
     #[Computed]
     public ?string $parentCommittee;
 
+    #[Computed]
+    public ?string $committeeId;
+
+    #[Computed]
+    public ?string $parentCommitteeId;
+
     public function __construct(public array $meta)
     {
         $this->committee = self::parseString($this->meta['committee'] ?? '');
@@ -74,6 +80,8 @@ final class CommitteeAssignment extends Data
 
         $parent = isset($this->meta['parent_committee']) ? trim((string) $this->meta['parent_committee']) : '';
         $this->parentCommittee = $parent === '' ? null : $parent;
+        $this->committeeId = isset($meta['committee_id']) ? (string) $meta['committee_id'] : null;
+        $this->parentCommitteeId = isset($meta['parent_committee_id']) ? (string) $meta['parent_committee_id'] : null;
     }
 
     public function isChair(): bool
