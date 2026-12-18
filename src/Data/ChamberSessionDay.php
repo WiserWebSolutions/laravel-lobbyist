@@ -38,7 +38,11 @@ final class ChamberSessionDay extends Data
      * per day, not inferred after the fact from vote counts.
      */
     #[Computed]
-    public bool $votingDay;
+    public ?bool $votingDay;
+
+    /** The source has marked the date itself as provisional. */
+    #[Computed]
+    public bool $tentative;
 
     /** A stable identity for the day, for callers that store them. */
     #[Computed]
@@ -53,7 +57,10 @@ final class ChamberSessionDay extends Data
             ? $this->meta['chamber']
             : Chamber::fromString($this->meta['chamber'] ?? null);
         $this->date = self::parseDate($this->meta['date'] ?? null);
-        $this->votingDay = (bool) ($this->meta['voting_day'] ?? true);
+        // An explicit null means the source did not announce a vote status.
+        $this->votingDay = array_key_exists('voting_day', $meta) && $meta['voting_day'] === null
+            ? null : (bool) ($meta['voting_day'] ?? true);
+        $this->tentative = (bool) ($meta['tentative'] ?? false);
         $this->identifier = self::parseString($this->meta['identifier'] ?? '');
         $this->url = self::parseString($this->meta['url'] ?? '');
     }

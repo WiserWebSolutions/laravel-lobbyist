@@ -4,6 +4,7 @@ namespace WiserWebSolutions\Lobbyist\Tests;
 
 use Carbon\CarbonImmutable;
 use WiserWebSolutions\Lobbyist\Contracts\Capability;
+use WiserWebSolutions\Lobbyist\Enums\Chamber;
 use WiserWebSolutions\Lobbyist\Exceptions\UnsupportedOperationException;
 use WiserWebSolutions\Lobbyist\Support\AbstractDriver;
 use WiserWebSolutions\Lobbyist\Testing\AssertsDriverContract;
@@ -26,6 +27,9 @@ class DriverContractTest extends TestCase
         $this->assertTrue($driver->supports(Capability::ListBillChanges));
         $this->assertTrue($driver->supports(Capability::ListSponsoredBills));
         $this->assertTrue($driver->supports(Capability::ListCommitteeVotes));
+        $this->assertTrue($driver->supports(Capability::ListFloorCalendarEntries));
+        $this->assertSame(42, $driver->floorCalendarEntries()->byChamber(Chamber::House)->sole()->billId);
+        $this->assertCount(0, $driver->floorCalendarEntries()->byChamber(Chamber::Senate));
 
         // "Full" is meant literally, so compare against the enum rather than a
         // hard-coded number: adding a Capability without teaching this fake to
@@ -69,7 +73,7 @@ class DriverContractTest extends TestCase
     {
         $driver = new class extends AbstractDriver {};
         foreach (['sessions', 'bills', 'votes', 'legislators', 'senators', 'representatives',
-            'committees', 'committeeAssignments', 'committeeMeetings', 'committeeVotes', 'chamberSessionDays'] as $method) {
+            'committees', 'committeeAssignments', 'committeeMeetings', 'committeeVotes', 'chamberSessionDays', 'floorCalendarEntries'] as $method) {
             try {
                 $driver->{$method}();
                 $this->fail('Expected unsupported operation: '.$method);

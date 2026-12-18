@@ -30,6 +30,7 @@ enum Capability: string
     case ListCommitteeAssignments = 'list_committee_assignments';
     case ListCommitteeMeetings = 'list_committee_meetings';
     case ListChamberSessionDays = 'list_chamber_session_days';
+    case ListFloorCalendarEntries = 'list_floor_calendar_entries';
     case ListBillVotes = 'list_bill_votes';
     case ListBillChanges = 'list_bill_changes';
     case ListSponsoredBills = 'list_sponsored_bills';

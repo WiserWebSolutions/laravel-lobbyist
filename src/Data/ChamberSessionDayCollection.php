@@ -25,6 +25,6 @@ class ChamberSessionDayCollection extends Collection
     /** Days the chamber actually voted, excluding non-voting session days. */
     public function votingDays(): static
     {
-        return $this->filter(fn (ChamberSessionDay $day) => $day->votingDay)->values();
+        return $this->filter(fn (ChamberSessionDay $day): bool => $day->votingDay === true && ! $day->tentative)->values();
     }
 }

@@ -25,6 +25,7 @@ use WiserWebSolutions\Lobbyist\Contracts\Providers\ContextualVoteLookup;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\DatasetLookup;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\DatasetProvider;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\DocumentContentLookup;
+use WiserWebSolutions\Lobbyist\Contracts\Providers\FloorCalendarProvider;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\LegislatorProvider;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\RepresentativeLookup;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\SessionLegislatorProvider;
@@ -45,6 +46,8 @@ use WiserWebSolutions\Lobbyist\Data\CommitteeMeeting;
 use WiserWebSolutions\Lobbyist\Data\CommitteeMeetingCollection;
 use WiserWebSolutions\Lobbyist\Data\Dataset;
 use WiserWebSolutions\Lobbyist\Data\DatasetCollection;
+use WiserWebSolutions\Lobbyist\Data\FloorCalendarEntry;
+use WiserWebSolutions\Lobbyist\Data\FloorCalendarEntryCollection;
 use WiserWebSolutions\Lobbyist\Data\Legislator;
 use WiserWebSolutions\Lobbyist\Data\LegislatorCollection;
 use WiserWebSolutions\Lobbyist\Data\Session;
@@ -60,7 +63,7 @@ use WiserWebSolutions\Lobbyist\Support\ZipDatasetArchive;
  * A driver that supports every capability — stands in for a rich API driver
  * like LegiScan in core tests.
  */
-class FakeFullDriver extends AbstractDriver implements BillChangeProvider, BillDocumentProvider, BillLookup, BillProvider, BillTextHistoryLookup, BillTextLookup, BillTextVersionLookup, BillUpdateProvider, BillVoteProvider, ChamberSessionScheduleProvider, CommitteeAssignmentLookup, CommitteeAssignmentProvider, CommitteeMeetingStreamProvider, CommitteeProvider, CommitteeScheduleProvider, CommitteeVoteProvider, ContextualVoteLookup, DatasetLookup, DatasetProvider, DocumentContentLookup, LegislatorProvider, RepresentativeLookup, SessionLegislatorProvider, SessionProvider, SponsoredBillProvider, VoteLookup, VoteProvider
+class FakeFullDriver extends AbstractDriver implements BillChangeProvider, BillDocumentProvider, BillLookup, BillProvider, BillTextHistoryLookup, BillTextLookup, BillTextVersionLookup, BillUpdateProvider, BillVoteProvider, ChamberSessionScheduleProvider, CommitteeAssignmentLookup, CommitteeAssignmentProvider, CommitteeMeetingStreamProvider, CommitteeProvider, CommitteeScheduleProvider, CommitteeVoteProvider, ContextualVoteLookup, DatasetLookup, DatasetProvider, DocumentContentLookup, FloorCalendarProvider, LegislatorProvider, RepresentativeLookup, SessionLegislatorProvider, SessionProvider, SponsoredBillProvider, VoteLookup, VoteProvider
 {
     public function legislatorsForSession(int|string $sessionId): LegislatorCollection
     {
@@ -286,6 +289,13 @@ class FakeFullDriver extends AbstractDriver implements BillChangeProvider, BillD
                 'location' => 'Room 140 Main Capitol',
                 'identifier' => 'fake-hearing-1',
             ]),
+        ]);
+    }
+
+    public function floorCalendarEntries(): FloorCalendarEntryCollection
+    {
+        return new FloorCalendarEntryCollection([
+            new FloorCalendarEntry(Chamber::House, 'SB42', 'regular', billId: 42),
         ]);
     }
 

@@ -28,6 +28,7 @@ use WiserWebSolutions\Lobbyist\Contracts\Providers\ContextualVoteLookup;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\DatasetLookup;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\DatasetProvider;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\DocumentContentLookup;
+use WiserWebSolutions\Lobbyist\Contracts\Providers\FloorCalendarProvider;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\LegislatorProvider;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\RepresentativeLookup;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\SessionLegislatorProvider;
@@ -48,6 +49,7 @@ use WiserWebSolutions\Lobbyist\Data\CommitteeMeeting;
 use WiserWebSolutions\Lobbyist\Data\CommitteeMeetingCollection;
 use WiserWebSolutions\Lobbyist\Data\Dataset;
 use WiserWebSolutions\Lobbyist\Data\DatasetCollection;
+use WiserWebSolutions\Lobbyist\Data\FloorCalendarEntryCollection;
 use WiserWebSolutions\Lobbyist\Data\Legislator;
 use WiserWebSolutions\Lobbyist\Data\LegislatorCollection;
 use WiserWebSolutions\Lobbyist\Data\Session;
@@ -129,6 +131,7 @@ abstract class AbstractDriver implements LobbyistDriver
         Capability::ListCommitteeAssignments->value => CommitteeAssignmentProvider::class,
         Capability::ListCommitteeMeetings->value => CommitteeScheduleProvider::class,
         Capability::ListChamberSessionDays->value => ChamberSessionScheduleProvider::class,
+        Capability::ListFloorCalendarEntries->value => FloorCalendarProvider::class,
         Capability::ListBillVotes->value => BillVoteProvider::class,
         Capability::ListBillChanges->value => BillChangeProvider::class,
         Capability::ListSponsoredBills->value => SponsoredBillProvider::class,
@@ -263,6 +266,11 @@ abstract class AbstractDriver implements LobbyistDriver
     public function chamberSessionDays(): ChamberSessionDayCollection
     {
         throw UnsupportedOperationException::for($this, 'chamberSessionDays');
+    }
+
+    public function floorCalendarEntries(): FloorCalendarEntryCollection
+    {
+        throw UnsupportedOperationException::for($this, 'floorCalendarEntries');
     }
 
     /** @return LazyCollection<int, Bill> */

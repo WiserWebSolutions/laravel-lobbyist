@@ -9,6 +9,17 @@ use WiserWebSolutions\Lobbyist\Tests\TestCase;
 
 class ChamberSessionDayTest extends TestCase
 {
+    public function test_unannounced_and_provisional_votes_are_excluded_from_voting_days(): void
+    {
+        $unknown = new ChamberSessionDay(['voting_day' => null]);
+        $tentative = new ChamberSessionDay(['tentative' => true, 'voting_day' => true]);
+        $days = new ChamberSessionDayCollection([$unknown, $tentative]);
+
+        $this->assertNull($unknown->votingDay);
+        $this->assertTrue($tentative->tentative);
+        $this->assertCount(0, $days->votingDays());
+    }
+
     public function test_it_derives_from_normalized_meta(): void
     {
         $day = new ChamberSessionDay(meta: [

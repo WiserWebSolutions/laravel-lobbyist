@@ -11,11 +11,13 @@ use WiserWebSolutions\Lobbyist\Contracts\Providers\BillProvider;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\BillTextHistoryLookup;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\BillTextLookup;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\BillUpdateProvider;
+use WiserWebSolutions\Lobbyist\Contracts\Providers\ChamberSessionScheduleProvider;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\CommitteeAssignmentLookup;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\CommitteeMeetingStreamProvider;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\CommitteeProvider;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\ContextualVoteLookup;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\DocumentContentLookup;
+use WiserWebSolutions\Lobbyist\Contracts\Providers\FloorCalendarProvider;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\LegislatorProvider;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\RepresentativeLookup;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\SessionLegislatorProvider;
@@ -43,6 +45,8 @@ trait AssertsDriverContract
         Capability::GetBillDocuments->value => BillDocumentProvider::class,
         Capability::ListBillUpdates->value => BillUpdateProvider::class,
         Capability::ListCommittees->value => CommitteeProvider::class,
+        Capability::ListChamberSessionDays->value => ChamberSessionScheduleProvider::class,
+        Capability::ListFloorCalendarEntries->value => FloorCalendarProvider::class,
         Capability::ListSessions->value => SessionProvider::class,
         Capability::ListBills->value => BillProvider::class,
         Capability::GetBill->value => BillLookup::class,
